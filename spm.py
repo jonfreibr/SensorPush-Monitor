@@ -39,6 +39,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QMainWindow,
     QMessageBox,
+    QCheckBox,
     QPushButton,
     QHBoxLayout,
     QVBoxLayout,
@@ -46,7 +47,7 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
 )
 
-progver = "0.1e"
+progver = "0.2"
 batmin = 2.3 # volts
 sensors = []
 
@@ -56,12 +57,27 @@ brmc_gold = '#ffcf01'
 brmc_rust = '#ce7067'
 brmc_warm_grey = '#9a8b7d'
 
+# selections = {
+#     "Food Pharmacy Refridgerator": True,
+#     "Food Pharmacy Freezer": True,
+#     "POD A Lab": False,
+#     "POD B Lab": False,
+#     "POD C Lab": False,
+#     "Labcorp Lab": False,
+#     "Appomattox Lab": False,
+#     "Amherst Lab": False,
+#     "Pharmacy Ambient": False,
+#     "Food Pharmacy Ambient": True,
+#     "IT Closet, Dental": True,
+# }
+
 class Sensor():
-    def __init__(self, id, name, t_calibration, h_calibration, volts, temp, humid, a_t, a_tmax, a_tmin, a_h, observed):
+    def __init__(self, id, name, selected, t_calibration, h_calibration, volts, temp, humid, a_t, a_tmax, a_tmin, a_h, observed):
         
         self.now = datetime.now(timezone.utc)
         self.id = id
         self.name = name
+        self.selected = selected
         self.t_calibration = t_calibration
         self.h_calibration = h_calibration
         self.volts = volts
@@ -74,25 +90,49 @@ class Sensor():
         self.cal_temp = self.temp + self.t_calibration
         self.cal_humid = self.humid + self.h_calibration
         self.observed = datetime.fromisoformat(observed)
-        # print(f"{self.observed}, {(self.now-self.observed).total_seconds()}")
+        self.select_box = QCheckBox(parent=None)
+        self.select_box.setStyleSheet(f"background-color: {brmc_medium_blue}; color: black;")
+        self.sensor_label = QLabel()
+        self.name_label = QLabel(self.name)
+        self.temp_label = QLabel()
+        self.humd_label = QLabel()
+        self.bat_label = QLabel()
 
     def get_sensor_id(self):
         return self.id
 
     def get_sensor(self):
-        return QLabel(self.name+"\n"+str(round(self.cal_temp, 1))+"°F, "+str(round(self.cal_humid, 1))+"%\n"+str(round(self.volts, 2)+"v"))
+        self.sensor_label.setText(self.name+"\n"+self.get_temp()+", "+self.get_humid()+"\n"+self.get_bat())
+        return self.sensor_label
     
     def get_sensor_name(self):
         font = QFont()
         font.setItalic(True)
-        self.name_label = QLabel(self.name)
         self.name_label.setStyleSheet(f"background-color: {brmc_medium_blue}; color: black;")
         self.name_label.setFont(font)
         return self.name_label
+
+    def get_sensor_plain_name(self):
+        return self.name
+
+    def set_sensor_selected(self, selected):
+        self.selected = selected
+
+    def get_sensor_selected(self):
+        if self.selected:
+            self.select_box.setChecked(True)
+        else:
+            self.select_box.setChecked(False)        
+        return self.selected, self.select_box
+
+    def onStateChanged(self):
+        if self.select_box.isChecked():
+            self.set_sensor_selected(True)
+        else:
+            self.set_sensor_selected(False)
     
     def get_temp(self):
         self.now = datetime.now(timezone.utc)
-        self.temp_label = QLabel()
         if self.a_t:
             if self.cal_temp >= self.a_tmax:
                 self.temp_label.setStyleSheet(f"background-color: {brmc_medium_blue}; color: red;")
@@ -105,23 +145,25 @@ class Sensor():
         if (self.now-self.observed).total_seconds() > 900:
             self.temp_label.setStyleSheet("background-color: olive; color: white;")
         self.temp_label.setText(str(round(self.cal_temp,1))+"°F")
-        # print(f"{self.name} - Min: {self.a_tmin}, Actual: {self.cal_temp}, Max: {self.a_tmax}")
+        self.temp_label.repaint()
         return self.temp_label
     
     def get_humid(self):
-        self.humd_label = QLabel(str(round(self.cal_humid, 1))+"%")
+        self.humd_label.setText(str(round(self.cal_humid, 1))+"%")
         self.humd_label.setStyleSheet(f"background-color: {brmc_medium_blue}; color: black;")
+        self.humd_label.repaint()
         return self.humd_label
     
     def get_bat(self):
         msg = ""
         if self.volts <= batmin:
             msg = " (Replace Battery!)"
-        self.bat_label = QLabel(str(round(self.volts, 2))+"v"+msg)
+        self.bat_label.setText(str(round(self.volts, 2))+"v"+msg)
         if self.volts > batmin:
             self.bat_label.setStyleSheet(f"background-color: {brmc_medium_blue}; color: darkgreen;")
         else:
             self.bat_label.setStyleSheet(f"background-color: {brmc_medium_blue}; color: red;")
+        self.bat_label.repaint()
         return self.bat_label
     
     def sensor_update(self, t_calibration, h_calibration, volts, temp, humid, a_t, a_tmax, a_tmin, a_h, observed):
@@ -151,9 +193,8 @@ class Sensor():
             self.temp_label.setStyleSheet("background-color: olive; color: white;")
         self.temp_label.setText(str(round(self.cal_temp,1))+"°F")
         self.temp_label.repaint()
-        # print(f"{self.name} - Min: {self.a_tmin}, Actual: {self.cal_temp}, Max: {self.a_tmax}")
         self.humd_label.setText(str(round(self.cal_humid,1))+"%")
-        self.temp_label.repaint()
+        self.humd_label.repaint()
         msg = ""
         if self.volts <= batmin:
             msg = " (Replace Battery!)"
@@ -172,9 +213,7 @@ class MainWindow(QMainWindow):
         password = os.getenv('SENSORPUSH_PASSWORD', None)
 
         if None in (user, password):
-            print(
-                'ERROR! Must define env variables SENSORPUSH_USER and SENSORPUSH_PASSWORD'
-            )
+            QMessageBox.critical(None, "SensorPush Monitor Error!", "Must define env variables SENSORPUSH_USER and SENSORPUSH_PASSWORD")
             raise SystemExit
 
         self.setWindowTitle(f'SensorPush Monitor v{progver}')
@@ -192,11 +231,12 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(None, "SensorPush Service Error!", "Unable to log in to the service or service unavailable.\nExiting")
             sys.exit()
         r = self.sensorpush.samples(1)
-        # print(s)
+        self.selections = self.settings.value("SensorSelections", {})
         for i in s:
-            # print(i)
             id = s[i]["id"]
             name = s[i]['name']
+            selected = self.selections.get(name, True)  # default new sensors to selected if not in the saved settings
+            self.selections[name] = selected            # build the dictionary if it doesn't exist yet
             volts = s[i]["battery_voltage"]
             t_calibration = s[i]["calibration"]["temperature"]
             h_calibration = s[i]["calibration"]["humidity"]
@@ -208,7 +248,7 @@ class MainWindow(QMainWindow):
             humid = r["sensors"][id][0]["humidity"]
             observed = r["sensors"][id][0]["observed"]
             
-            sensors.append(Sensor(id, name, t_calibration, h_calibration, volts, temp, humid, a_t, a_tmax, a_tmin, a_h, observed))
+            sensors.append(Sensor(id, name, selected, t_calibration, h_calibration, volts, temp, humid, a_t, a_tmax, a_tmin, a_h, observed))
 
         font = QFont()
         font.setBold(True)
@@ -221,25 +261,61 @@ class MainWindow(QMainWindow):
         humid_label.setFont(font)
         bat_label = QLabel("Battery")
         bat_label.setFont(font)
+        select_label = QLabel("Select")
+        select_label.setFont(font)
         
-        layout.addWidget(sensor_label, 0, 0)
-        layout.addWidget(temp_label, 0, 1)
-        layout.addWidget(humid_label, 0, 2)
-        layout.addWidget(bat_label, 0, 3)
-        y = 1
-        for j in sensors:
-            layout.addWidget(j.get_sensor_name(), y, 0)
-            layout.addWidget(j.get_temp(), y, 1)
-            layout.addWidget(j.get_humid(), y, 2)
-            layout.addWidget(j.get_bat(), y, 3)
-            y += 1
-            
+        
+
+        # self.show_selected_sensors(layout, sensor_label, temp_label, humid_label, bat_label)
+        self.show_all_sensors(layout, sensor_label, temp_label, humid_label, bat_label, select_label)
+
         self.container.setLayout(layout)
         self.setCentralWidget(self.container)
 
         timer = QTimer(self)
         timer.timeout.connect(self.do_update)
         timer.start(60000) # milliseconds
+
+    def show_selected_sensors(self, layout, sensor_label, temp_label, humid_label, bat_label):
+        layout.addWidget(sensor_label, 0, 0)
+        layout.addWidget(temp_label, 0, 1)
+        layout.addWidget(humid_label, 0, 2)
+        layout.addWidget(bat_label, 0, 3)
+        y = 1
+        for j in sensors:
+            sel, cb = j.get_sensor_selected()
+            if sel:
+                layout.addWidget(j.get_sensor_name(), y, 0)
+                layout.addWidget(j.get_temp(), y, 1)
+                layout.addWidget(j.get_humid(), y, 2)
+                layout.addWidget(j.get_bat(), y, 3)
+                y += 1
+
+    def show_all_sensors(self, layout, sensor_label, temp_label, humid_label, bat_label, select_label):
+        layout.addWidget(sensor_label, 0, 0)
+        layout.addWidget(temp_label, 0, 1)
+        layout.addWidget(humid_label, 0, 2)
+        layout.addWidget(bat_label, 0, 3)
+        layout.addWidget(select_label, 0, 4)
+        y = 1
+        for j in sensors:
+            layout.addWidget(j.get_sensor_name(), y, 0)
+            layout.addWidget(j.get_temp(), y, 1)
+            layout.addWidget(j.get_humid(), y, 2)
+            layout.addWidget(j.get_bat(), y, 3)
+            s, select_box = j.get_sensor_selected()
+            select_box.stateChanged.connect(lambda state, sensor=j, select_box=select_box: self.onStateChanged(sensor, select_box))
+            layout.addWidget(select_box, y, 4)
+            y += 1
+
+    def onStateChanged(self, sensor, select_box):
+        print(f"Sensor: {sensor.get_sensor_plain_name()}, Checked: {select_box.isChecked()}")
+        if select_box.isChecked():
+            self.selections[sensor.get_sensor_plain_name()] = True
+            sensor.set_sensor_selected(True)
+        else:
+            self.selections[sensor.get_sensor_plain_name()] = False
+            sensor.set_sensor_selected(False)
 
     def do_update(self):
         s = self.sensorpush.sensors
@@ -264,6 +340,10 @@ class MainWindow(QMainWindow):
     def closeEvent(self, a0):
         self.settings.setValue("MainWindowSize", self.size())
         self.settings.setValue("MainWindowPos", self.pos())
+        for j in sensors:
+            j.set_sensor_selected(self.selections.get(j.name, False))
+            print(f"Sensor: {j.name}, Selected: {j.selected}")
+        self.settings.setValue("SensorSelections", self.selections)
         return super().closeEvent(a0)
 
 
@@ -274,12 +354,11 @@ if __name__ == '__main__':
     sys.exit(app.exec())
 
 """
-v 0.1       :   20260226        : Initial version.
-v 0.1a      :   20260227        : Fixed display rounding issue. Also updated temperature so that over range is red and under range is blue.
-v 0.1b      :   20260302        : Shortened refresh interval to 1 minute.
-v 0.1c      :   20260303        : Saves settings based on SENSORPUSH_USER variable
-v 0.1d      :   20260710        : "Stale" sensors (readings > 15 minutes old) will flag by turning the font color white and changing the background to olive.
-v 0.1e      :   20260716        : Added information pop-ups when service is unavailable.
-
-ToDo    :   Track stale when service is offline and sensors can't be retrieved.
+v 0.1       :   20260226            : Initial version.
+v 0.1a      :   20260227            : Fixed display rounding issue. Also updated temperature so that over range is red and under range is blue.
+v 0.1b      :   20260302            : Shortened refresh interval to 1 minute.
+v 0.1c      :   20260303            : Saves settings based on SENSORPUSH_USER variable
+v 0.1d      :   20260710            : "Stale" sensors (readings > 15 minutes old) will flag by turning the font color white and changing the background to olive.
+v 0.1e      :   20260716            : Added information pop-ups when service is unavailable.
+v 0.2       :   20261201 - 202612?? : Implemented dynamic sensor selection and display.
 """

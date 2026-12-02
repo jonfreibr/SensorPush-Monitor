@@ -181,3 +181,5 @@ cython_debug/
 .cursorindexingignore
 setuser.bat
 Thumbs.db
+*test*
+*snapshot*
