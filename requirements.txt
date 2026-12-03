@@ -1,2 +1,2 @@
-pysensorpush
-PySide6
+pysensorpush==0.1.8
+PySide6==6.10.2

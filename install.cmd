@@ -93,6 +93,7 @@ if exist "%~dp0\requirements.txt" (
 echo Copying files
 copy /y "%~dp0\spm.py" %PROJECT_DIR%
 copy /y "%~dp0\sensorpush-icon.ico" %PROJECT_DIR%
+copy /y "%~dp0\Pick_Sensors.reg" %PROJECT_DIR%
 echo Finished copying files
 
 echo Deactivating virtual environment...

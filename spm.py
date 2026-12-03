@@ -223,6 +223,8 @@ class MainWindow(QMainWindow):
         self.setStyleSheet(f'background-color: {brmc_medium_blue}')
         self.container = QWidget()
         layout = QGridLayout()
+        layout.setSizeConstraint(QGridLayout.SetFixedSize)
+        self.adjustSize()
     
         self.sensorpush = PySensorPush(user, password)
 
@@ -232,6 +234,7 @@ class MainWindow(QMainWindow):
             sys.exit()
         r = self.sensorpush.samples(1)
         self.selections = self.settings.value("SensorSelections", {})
+        self.display_mode = self.settings.value("DisplayMode", "All")
         for i in s:
             id = s[i]["id"]
             name = s[i]['name']
@@ -266,8 +269,11 @@ class MainWindow(QMainWindow):
         
         
 
-        # self.show_selected_sensors(layout, sensor_label, temp_label, humid_label, bat_label)
-        self.show_all_sensors(layout, sensor_label, temp_label, humid_label, bat_label, select_label)
+        # self.show_all_sensors(layout, sensor_label, temp_label, humid_label, bat_label, select_label)
+        if self.display_mode == "Selected":
+            self.show_selected_sensors(layout, sensor_label, temp_label, humid_label, bat_label)
+        else:
+            self.show_all_sensors(layout, sensor_label, temp_label, humid_label, bat_label, select_label)
 
         self.container.setLayout(layout)
         self.setCentralWidget(self.container)
@@ -307,9 +313,10 @@ class MainWindow(QMainWindow):
             select_box.stateChanged.connect(lambda state, sensor=j, select_box=select_box: self.onStateChanged(sensor, select_box))
             layout.addWidget(select_box, y, 4)
             y += 1
+        self.display_mode = "Selected"
 
     def onStateChanged(self, sensor, select_box):
-        print(f"Sensor: {sensor.get_sensor_plain_name()}, Checked: {select_box.isChecked()}")
+        # print(f"Sensor: {sensor.get_sensor_plain_name()}, Checked: {select_box.isChecked()}")
         if select_box.isChecked():
             self.selections[sensor.get_sensor_plain_name()] = True
             sensor.set_sensor_selected(True)
@@ -342,8 +349,10 @@ class MainWindow(QMainWindow):
         self.settings.setValue("MainWindowPos", self.pos())
         for j in sensors:
             j.set_sensor_selected(self.selections.get(j.name, False))
-            print(f"Sensor: {j.name}, Selected: {j.selected}")
+            # print(f"Sensor: {j.name}, Selected: {j.selected}")
         self.settings.setValue("SensorSelections", self.selections)
+        self.settings.setValue("DisplayMode", self.display_mode)
+        # os.execl(sys.executable, sys.executable, *sys.argv)
         return super().closeEvent(a0)
 
 
@@ -360,5 +369,8 @@ v 0.1b      :   20260302            : Shortened refresh interval to 1 minute.
 v 0.1c      :   20260303            : Saves settings based on SENSORPUSH_USER variable
 v 0.1d      :   20260710            : "Stale" sensors (readings > 15 minutes old) will flag by turning the font color white and changing the background to olive.
 v 0.1e      :   20260716            : Added information pop-ups when service is unavailable.
-v 0.2       :   20261201 - 202612?? : Implemented dynamic sensor selection and display.
+v 0.2       :   20261201 - 20261203 : Implemented sensor selection and selective display.
+
+To Do:
+- Add a menu bar with options to select "All" or "Selected" sensors to display
 """
