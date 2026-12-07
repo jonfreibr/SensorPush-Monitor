@@ -14,40 +14,27 @@ from pysensorpush import PySensorPush
 from datetime import datetime, timezone
 
 from PySide6.QtGui import (
+    QGuiApplication,
     QFont,
-    QIcon,
-    QPixmap,
-)
-
-from PySide6 import (
-    QtCore,
 )
 
 from PySide6.QtCore import (
-    Qt,
     QTimer,
     QSettings,
     QPoint,
-    QSize,
 )
 
 from PySide6.QtWidgets import (
     QWidget,
     QLabel,
-    QDialog,
-    QTextEdit,
     QApplication,
     QMainWindow,
     QMessageBox,
     QCheckBox,
-    QPushButton,
-    QHBoxLayout,
-    QVBoxLayout,
     QGridLayout,
-    QDialogButtonBox,
 )
 
-progver = "0.2"
+progver = "0.2b"
 batmin = 2.3 # volts
 sensors = []
 
@@ -56,20 +43,6 @@ brmc_medium_blue = '#73afb6'
 brmc_gold = '#ffcf01'
 brmc_rust = '#ce7067'
 brmc_warm_grey = '#9a8b7d'
-
-# selections = {
-#     "Food Pharmacy Refridgerator": True,
-#     "Food Pharmacy Freezer": True,
-#     "POD A Lab": False,
-#     "POD B Lab": False,
-#     "POD C Lab": False,
-#     "Labcorp Lab": False,
-#     "Appomattox Lab": False,
-#     "Amherst Lab": False,
-#     "Pharmacy Ambient": False,
-#     "Food Pharmacy Ambient": True,
-#     "IT Closet, Dental": True,
-# }
 
 class Sensor():
     def __init__(self, id, name, selected, t_calibration, h_calibration, volts, temp, humid, a_t, a_tmax, a_tmin, a_h, observed):
@@ -216,10 +189,16 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(None, "SensorPush Monitor Error!", "Must define env variables SENSORPUSH_USER and SENSORPUSH_PASSWORD")
             raise SystemExit
 
+        self.current_monitors = len(QGuiApplication.screens())
         self.setWindowTitle(f'SensorPush Monitor v{progver}')
         self.settings = QSettings("Blue Ridge Medical Center", f"SensorPush Monitor, {user}")
-        self.resize(self.settings.value('MainWindowSize', QSize(450, 50)))
-        self.move(self.settings.value('MainWindowPos', QPoint(50, 50)))
+        self.num_monitors = (self.settings.value('NumMonitors', 1))
+        if self.current_monitors < self.num_monitors:
+            self.move(QPoint(50, 50))
+            self.num_monitors = self.current_monitors
+        else:
+            self.move(self.settings.value('MainWindowPos', QPoint(50, 50)))
+            self.num_monitors = self.current_monitors
         self.setStyleSheet(f'background-color: {brmc_medium_blue}')
         self.container = QWidget()
         layout = QGridLayout()
@@ -231,10 +210,10 @@ class MainWindow(QMainWindow):
         s = self.sensorpush.sensors
         if s == None:
             QMessageBox.critical(None, "SensorPush Service Error!", "Unable to log in to the service or service unavailable.\nExiting")
-            sys.exit()
+            sys.exit() # exit the program if unable to log in to the service or service unavailable
         r = self.sensorpush.samples(1)
-        self.selections = self.settings.value("SensorSelections", {})
-        self.display_mode = self.settings.value("DisplayMode", "All")
+        self.selections = self.settings.value("SensorSelections", {}) # load the saved sensor selections from previous run, if any, otherwise start with an empty dictionary
+        self.display_mode = self.settings.value("DisplayMode", "All") # Default to showing all sensors if no previous setting is found
         for i in s:
             id = s[i]["id"]
             name = s[i]['name']
@@ -266,10 +245,7 @@ class MainWindow(QMainWindow):
         bat_label.setFont(font)
         select_label = QLabel("Select")
         select_label.setFont(font)
-        
-        
 
-        # self.show_all_sensors(layout, sensor_label, temp_label, humid_label, bat_label, select_label)
         if self.display_mode == "Selected":
             self.show_selected_sensors(layout, sensor_label, temp_label, humid_label, bat_label)
         else:
@@ -316,7 +292,6 @@ class MainWindow(QMainWindow):
         self.display_mode = "Selected"
 
     def onStateChanged(self, sensor, select_box):
-        # print(f"Sensor: {sensor.get_sensor_plain_name()}, Checked: {select_box.isChecked()}")
         if select_box.isChecked():
             self.selections[sensor.get_sensor_plain_name()] = True
             sensor.set_sensor_selected(True)
@@ -345,14 +320,12 @@ class MainWindow(QMainWindow):
             i.sensor_update(t_calibration, h_calibration, volts, temp, humid, a_t, a_tmax, a_tmin, a_h, observed)
 
     def closeEvent(self, a0):
-        self.settings.setValue("MainWindowSize", self.size())
         self.settings.setValue("MainWindowPos", self.pos())
         for j in sensors:
             j.set_sensor_selected(self.selections.get(j.name, False))
-            # print(f"Sensor: {j.name}, Selected: {j.selected}")
         self.settings.setValue("SensorSelections", self.selections)
         self.settings.setValue("DisplayMode", self.display_mode)
-        # os.execl(sys.executable, sys.executable, *sys.argv)
+        self.settings.setValue("NumMonitors", self.num_monitors)
         return super().closeEvent(a0)
 
 
@@ -370,6 +343,8 @@ v 0.1c      :   20260303            : Saves settings based on SENSORPUSH_USER va
 v 0.1d      :   20260710            : "Stale" sensors (readings > 15 minutes old) will flag by turning the font color white and changing the background to olive.
 v 0.1e      :   20260716            : Added information pop-ups when service is unavailable.
 v 0.2       :   20261201 - 20261203 : Implemented sensor selection and selective display.
+v 0.2a      :   20261204            : Added code to save number of screens and if screens are missing on startup, to force startup on display 1.
+v 0.2b      :   20261205            : Cleaned up imports, setting, and updates. Stripped out "debugging" print statements.
 
 To Do:
 - Add a menu bar with options to select "All" or "Selected" sensors to display
